@@ -22,7 +22,7 @@
 (defn disposition [disposition] (when (some? disposition) (s/lower-case disposition)))
 
 (defn- parseReferences [values]
-  (when (some? values) (s/join "," (s/split (first (vec values)) #" "))))
+  (when (some? values) (s/join "," (mapv s/trim (s/split (first (vec values)) #" ")))))
 
 (defn create-header [^IMAPMessage message]
   (new Header (.getMessageID message) (.getInReplyTo message) (.getSubject message) (mime-type (.getContentType message)) (quot (.getTime (.getSentDate message)) 1000) (parseReferences (.getHeader message "References"))))

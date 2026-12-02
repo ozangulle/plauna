@@ -492,7 +492,7 @@
     (.connect connection)
     (t/testing "References header is empty"
       (t/is (= nil (get-in (.nth-message-in-folder connection "INBOX" 1) [:email :header :reference-ids]))))
-    (ms/send-email-to-inbox (ms/createMimeMessage "Test Email" "This is a test email" {"References" "id1 id2"}))
+    (ms/send-email-to-inbox (ms/createMimeMessage "Test Email" "This is a test email" {"References" "id1\r\n id2"}))
     (t/testing "References header is not empty"
       (t/is (= "id1,id2" (get-in (.nth-message-in-folder connection "INBOX" 2) [:email :header :reference-ids])))))
   (ms/stop-server))

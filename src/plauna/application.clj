@@ -123,21 +123,22 @@
 
 (defn- enrich-email [email connection]
   (let [{:keys [analyzer db]} (:context connection)
-        related-categories (when (some? (get-in email [:header :reference-ids])) (int/fetch-metadata-for-ids db (s/split (get-in email [:header :reference-ids]) #",")))
+        related-metadata (when (some? (get-in email [:header :reference-ids])) (int/fetch-metadata-for-ids db (s/split (get-in email [:header :reference-ids]) #",")))
         basic-enrichment (fn [x]
                            (-> (int/enrich-email analyzer x)
                                (assoc-in [:metadata :connection-id] (:id connection))))]
-    (if (seq related-categories)
-      (-> (basic-enrichment email)
-          (assoc-in [:metadata :category] (:category (first related-categories)))
-          (assoc-in [:metadata :category-id] (:category-id (first related-categories)))
-          (assoc-in [:metadata :category-confidence] (:category-confidence (first related-categories))))
+    (t/log! :debug ["found related metadata:" related-metadata])
+    (if (seq related-metadata)
+      (do (t/log! :info ["Categorizing email" (core-email/message-id email) "as" (:category (first related-metadata)) "because it is related to another email that was assigned to this category."])
+          (-> (basic-enrichment email)
+              (assoc-in [:metadata :category] (:category (first related-metadata)))
+              (assoc-in [:metadata :category-id] (:category-id (first related-metadata)))
+              (assoc-in [:metadata :category-confidence] (:category-confidence (first related-metadata)))))
       (basic-enrichment email))))
 
 (defn- incoming-email-workflow
   ([email connection]
    (let [{:keys [analyzer db]} (:context connection)
-         related-categories (when (some? (get-in email [:header :reference-ids])) (int/fetch-metadata-for-ids db (s/split (get-in email [:header :reference-ids]) #",")))
          enriched-email (enrich-email email connection)
          category (core-email/category enriched-email)]
      (t/log! :info ["Email with subject:" (core-email/subject email) "was categorized as" category])
