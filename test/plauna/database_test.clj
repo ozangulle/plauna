@@ -72,7 +72,7 @@
         (is (= (dissoc (first (.fetch-folder-category-maps db-instance connection-id)) :id) fcp))))))
 
 (deftest fetch-email
-  (let [test-email (construct-email {:message-id "test" :date 0 :subject "Test" :in-reply-to nil :mime-type "text/plain"}
+  (let [test-email (construct-email {:message-id "test" :date 0 :subject "Test" :in-reply-to nil :mime-type "text/plain" :reference-ids nil}
                                     [{:message-id "test" :mime-type "text/plain" :charset "fake" :transfer-encoding "fake" :content "Test" :sanitized-content "Test"}]
                                     [{:type :sender :message-id "test" :name "fake" :address "fake" :contact-key "fake"} {:type :receiver :message-id "test" :name "fake" :address "fake" :contact-key "fake"}])]
     (.save-email db-instance test-email)

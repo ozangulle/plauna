@@ -4,7 +4,7 @@
 
 ;(set! *warn-on-reflection* true) cljs does not like this
 
-(defrecord Header [message-id in-reply-to subject mime-type date])
+(defrecord Header [message-id in-reply-to subject mime-type date reference-ids])
 
 (defrecord Body-Part [message-id charset mime-type transfer-encoding content filename content-disposition])
 

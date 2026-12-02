@@ -438,6 +438,7 @@
   (fetch-folder-category-maps [_ connection-id]
     (jdbc/execute! (ds) (honey/format {:select [:*] :from [:folder_category_maps] :where [:= :connection_id connection-id]}) builder-function-kebab))
   (fetch-auth-providers [_] (jdbc/execute! (ds) (honey/format {:select [:*] :from [:auth_providers]}) builder-function-kebab))
+  (fetch-metadata-for-ids [_ ids] (jdbc/execute! (ds) (honey/format {:select [:message_id :language :language_modified :language_confidence [:metadata.category :category_id] [:category_modified] [:category_confidence] [:categories.name :category] :connection_id] :from [:metadata] :left-join [:categories [:= :categories.id :metadata.category]] :where [:in :message_id ids]}) builder-function-kebab))
   (save-category [_ category-name] (create-category category-name))
   (save-connection [_ connection] (add-connection connection))
   (save-email [_ email]

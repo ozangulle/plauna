@@ -479,3 +479,22 @@
       (t/is (some? (.nth-message-in-folder connection "test" 1)))
       (.disconnect-and-stop-monitoring connection))
     (ms/stop-server)))
+
+(t/deftest email-references
+  (ms/start-server)
+  (ms/create-folder "test")
+  (ms/send-email-to-inbox (ms/createMimeMessage "Test Email" "This is a test email" nil))
+  (let [config {:imap {:id "test-id" :host "localhost" :user "test-user" :secret "secret" :port "3143" :security "plain"}
+                :categories [{:id 1 :name "test"}]
+                :folder-category-map {"test" {:id 1 :folder "test" :category-id 1}}}
+        db ^DB  (:db *context*)
+        connection (sut/create-connection config *context*)]
+    (.connect connection)
+    (t/testing "References header is empty"
+      (t/is (= nil (get-in (.nth-message-in-folder connection "INBOX" 1) [:email :header :reference-ids]))))
+    (ms/send-email-to-inbox (ms/createMimeMessage "Test Email" "This is a test email" {"References" "id1 id2"}))
+    (t/testing "References header is not empty"
+      (t/is (= "id1,id2" (get-in (.nth-message-in-folder connection "INBOX" 2) [:email :header :reference-ids])))))
+  (ms/stop-server))
+
+
