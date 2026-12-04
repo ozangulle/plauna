@@ -3,7 +3,7 @@
             [plauna.core.email :as core.email]))
 
 (defn create-mock-header []
-  (core.email/->Header "test123" nil "test subject" "multipart" 1123))
+  (core.email/->Header "test123" nil "test subject" "multipart" 1123 nil))
 
 (defn create-body-part [mime-type content]
   (core.email/->Body-Part "test123" "utf-8" mime-type "test" content nil nil))

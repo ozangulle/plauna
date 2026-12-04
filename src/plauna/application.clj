@@ -1,6 +1,7 @@
 (ns plauna.application
   (:require [plauna.interfaces :as int]
             [taoensso.telemere :as t]
+            [clojure.string :as s]
             [clojure.core.async :as async]
             [plauna.core.email :as core-email]
             [plauna.util.page :as page]
@@ -120,14 +121,28 @@
     (do (t/log! :debug ["move option:" move? "category:" category-object "the email" (core-email/subject email) "will not be moved"])
         :na)))
 
+(defn- enrich-email [email connection]
+  (let [{:keys [analyzer db]} (:context connection)
+        related-metadata (when (some? (get-in email [:header :reference-ids])) (int/fetch-metadata-for-ids db (s/split (get-in email [:header :reference-ids]) #",")))
+        basic-enrichment (fn [x]
+                           (-> (int/enrich-email analyzer x)
+                               (assoc-in [:metadata :connection-id] (:id connection))))]
+    (t/log! :debug ["found related metadata:" related-metadata])
+    (if (seq related-metadata)
+      (do (t/log! :info ["Categorizing email" (core-email/message-id email) "as" (:category (first related-metadata)) "because it is related to another email that was assigned to this category."])
+          (-> (basic-enrichment email)
+              (assoc-in [:metadata :category] (:category (first related-metadata)))
+              (assoc-in [:metadata :category-id] (:category-id (first related-metadata)))
+              (assoc-in [:metadata :category-confidence] (:category-confidence (first related-metadata)))))
+      (basic-enrichment email))))
+
 (defn- incoming-email-workflow
   ([email connection]
    (let [{:keys [analyzer db]} (:context connection)
-         enriched-email (int/enrich-email analyzer email)
-         enriched-email-with-connection-id (assoc-in enriched-email [:metadata :connection-id] (:id connection))
+         enriched-email (enrich-email email connection)
          category (core-email/category enriched-email)]
      (t/log! :info ["Email with subject:" (core-email/subject email) "was categorized as" category])
-     (int/save-email db enriched-email-with-connection-id)
+     (int/save-email db enriched-email)
      {:category category :category-id (core-email/category-id enriched-email)}))
   ([email message folder connection {:keys [move? assigned-category assigned-category-id]}]
    (let [{:keys [analyzer db]} (:context connection)]

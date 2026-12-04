@@ -364,7 +364,9 @@
 
   (update-config [this config]
     (reset! (:folders this) (fcmap->folder-config config))
-    (reset! (:config this) config)))
+    (reset! (:config this) config))
+
+  (references [_ email] (.getHeader ^IMAPMessage email "References")))
 
 (defn- create-idle-manager [config]
   (IdleManager. (session/config->session config) executor-service))

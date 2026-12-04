@@ -5,7 +5,7 @@
             [taoensso.telemere :as t]
             [plauna.core.email :refer :all]
             [plauna.database :as db]
-            [plauna.analysis :an al]
+            [plauna.analysis :as al]
             [plauna.imap.parser :as imap-parser]
             [plauna.files :as files]
             [plauna.application :as app])
@@ -16,12 +16,16 @@
 
 (t/set-min-level! :error)
 
+(def ^:dynamic *context* {})
+
 (defn setup-clean-db [f]
   (swap! files/plauna-config (fn [_] {:data-folder "tmp/"}))
   (files/check-and-create-database-file)
   (db/create-db)
   (alter-var-root #'db/batch-size (fn [_] 2))
-  (f)
+  (binding [*context* {:db (new SqliteDB)
+                       :analyzer (BasicAnalyzer.)}]
+    (f))
   (files/delete-database-file))
 
 (use-fixtures :each setup-clean-db)
@@ -141,13 +145,17 @@
 
 (def al-instance (BasicAnalyzer.))
 
+(defn construct-test-email []
+  (construct-email {:message-id "test" :date 0 :subject "Test" :in-reply-to nil :mime-type "text/plain" :reference-ids "test,another-one"}
+                   [{:message-id "test" :mime-type "text/plain" :charset "fake" :transfer-encoding "fake" :content "Test" :sanitized-content "Test"}]
+                   [{:type :sender :message-id "test" :name "fake" :address "fake" :contact-key "fake"} {:type :receiver :message-id "test" :name "fake" :address "fake" :contact-key "fake"}]))
+
+(defn construct-enriched-test-email []
+  (construct-enriched-email (construct-test-email) nil nil "test-conn-id"))
+
 (deftest recategorize-new-email
-  (let [fake-conn {:id "test-conn-id" :context {:db db-instance :analyzer al-instance}}
-        test-email (construct-enriched-email
-                    (construct-email {:message-id "test" :date 0 :subject "Test" :in-reply-to nil :mime-type "text/plain"}
-                                     [{:message-id "test" :mime-type "text/plain" :charset "fake" :transfer-encoding "fake" :content "Test" :sanitized-content "Test"}]
-                                     [{:type :sender :message-id "test" :name "fake" :address "fake" :contact-key "fake"} {:type :receiver :message-id "test" :name "fake" :address "fake" :contact-key "fake"}])
-                    nil nil "test-conn-id")]
+  (let [fake-conn {:id "test-conn-id" :context *context*}
+        test-email (construct-enriched-test-email)]
     (.save-category db-instance "test-cat")
     (.save-category db-instance "another-cat") ;; assuming this one has id 2
     (testing "When there is no such email in the db"
@@ -164,3 +172,23 @@
         (is (= "test-conn-id" (:connection-id metadata)))
         (is (= "another-cat" (:category metadata)))
         (is (= 1.0 (:category-confidence metadata)))))))
+
+(deftest handle-email-with-references
+  (let [fake-conn {:id "test-conn-id" :context *context*}
+        test-email (construct-test-email)]
+    (.save-category db-instance "test-cat")
+    (.save-category db-instance "another-cat") ;; assuming this one has id 2
+    (testing "Handle incoming email"
+      (with-redefs [al/detect-language (fn [_] {:code "eng" :confidence 1.0})
+                    al/category-for-text (fn [_ _] {:name "test-cat" :confidence 1.0})]
+        (let [process (app/handle-incoming-imap-email test-email fake-conn)]
+          (is (= :ok (:result process)))
+          (is (= "test-cat" (:category process)))
+          (is (= 1 (:category-id process))))))
+    (testing "Handle another email which references first email"
+      (with-redefs [al/detect-language (fn [_] {:code "eng" :confidence 1.0})
+                    al/category-for-text (fn [_ _] {:name "another-cat" :confidence 1.0})]
+        (let [process (app/handle-incoming-imap-email test-email fake-conn)]
+          (is (= :ok (:result process)))
+          (is (= "test-cat" (:category process)))
+          (is (= 1 (:category-id process))))))))

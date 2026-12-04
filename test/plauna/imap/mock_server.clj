@@ -1,6 +1,7 @@
 (ns plauna.imap.mock-server
   (:import [com.icegreen.greenmail.util GreenMail GreenMailUtil ServerSetup ServerSetupTest]
            [jakarta.mail Folder Session Message]
+           [jakarta.mail.internet MimeMessage]
            [java.util Properties]))
 
 (def imap-server (atom nil))
@@ -16,8 +17,23 @@
   (when @imap-server
     (.stop @imap-server)))
 
-(defn createMimeMessage [subject body store]
-  (GreenMailUtil/createTextEmail "test-user@localhost" "from@localhost" subject body (.getServerSetup (.getImap store))))
+(defn createMimeMessage
+  ([subject body]
+   (GreenMailUtil/createTextEmail "test-user@localhost" "from@localhost" subject body (.getServerSetup (.getImap @imap-server))))
+  ([subject body headers]
+   (let [server-setup (.getServerSetup (.getImap @imap-server))
+         session (GreenMailUtil/getSession server-setup)
+         ^MimeMessage mime-message (new MimeMessage session)]
+     (doto mime-message
+       (.setSubject subject)                                     ;
+       (.setSentDate (java.util.Date.))
+       (.setFrom "from@localhost")
+       (.setRecipients jakarta.mail.Message$RecipientType/TO "test-user@localhost")
+       (.setText body))
+     (doseq [k (keys headers)
+             v (vals headers)]
+       (.setHeader mime-message k v))
+     mime-message)))
 
 (defn store []
   (let [session (Session/getInstance (Properties.))
@@ -30,12 +46,16 @@
     (when-not (.exists target-folder)
       (.create target-folder Folder/HOLDS_MESSAGES))))
 
-(defn send-email-to-inbox []
-  (let [subject (GreenMailUtil/random)
-        body (GreenMailUtil/random)
-        message (createMimeMessage subject body @imap-server)
-        user (.setUser @imap-server "test-user@localhost" "test-user", "secret")]
-    (.deliver user message)))
+(defn send-email-to-inbox
+  ([]
+   (let [subject (GreenMailUtil/random)
+         body (GreenMailUtil/random)
+         message (createMimeMessage subject body)
+         user (.setUser @imap-server "test-user@localhost" "test-user" "secret")]
+     (.deliver user message)))
+  ([^MimeMessage message]
+   (let [user (.setUser @imap-server "test-user@localhost" "test-user" "secret")]
+     (.deliver user message))))
 
 (defn move-email-to-folder [folder-name]
   (let [connected-store (store)
