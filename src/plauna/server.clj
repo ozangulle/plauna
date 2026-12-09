@@ -34,35 +34,7 @@
 
 (defonce server (atom nil))
 
-(defonce repl-server (atom nil))
-
 (defonce global-messages (atom []))
-
-(defn interleave-all [& seqs]
-  (reduce (fn [acc index] (into acc (map #(get % index) seqs)))
-          []
-          (range (apply max (map count seqs)))))
-
-(defn vectorize [items]
-  (if (vector? items) items [items]))
-
-(defn flatten-map [param-map]
-  (let [message-ids (vectorize (get param-map :message-id []))
-        languages (vectorize (get param-map :language []))
-        categories (vectorize (get param-map :category []))
-        language-confidence (vectorize (get param-map :language-confidence []))
-        category-confidence (vectorize (get param-map :category-confidence))]
-    (map (fn [vect] {:message-id (nth vect 0) :language (nth vect 1) :category (nth vect 2) :language-confidence (nth vect 3) :category-confidence (nth vect 4)}) (partition 5 (interleave-all message-ids languages categories language-confidence category-confidence)))))
-
-(defn params->update-request [params]
-  (let [language (:language params)
-        category-id (:category-id params)
-        language-exists (and (some? language) (seq language))
-        category-exists (and (some? category-id) (seq category-id))]
-    {:language   (when language-exists (:language params))
-     :category-id (when category-exists (Integer/parseInt (:category params)))
-     :category-confidence  (when category-exists (Float/parseFloat (:category-confidence params)))
-     :language-confidence (when language-exists (Float/parseFloat (:language-confidence params)))}))
 
 (defn save-metadata-request [metadata-request]
   (let [metadata (:metadata metadata-request)]
@@ -142,16 +114,6 @@
                                               (conj acc {k ((:type-fn v) (get raw-request k))})
                                               (conj acc {k (:default v)})))
                             {} template)))
-
-(defn connection-information [id context]
-  (let [conn (int/fetch-connection (:db context) id)]
-    (merge conn {:connected (int/connected? (client/get-connection id))})))
-
-(defn connection-folders [connection-config]
-  (let [conn (client/get-connection (:id connection-config))]
-    (if (true? (int/connected? conn))
-      (int/list-folders conn)
-      [])))
 
 (defn make-routes [context]
   (comp/routes
